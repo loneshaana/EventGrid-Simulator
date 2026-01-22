@@ -1,0 +1,30 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIcon Icon="@Icons.Material.Filled.Cloud" Class="mr-3" />
+        <MudText Typo="Typo.h6">EventGrid Simulator</MudText>
+        <MudSpacer />
+        <MudText Typo="Typo.body2">Local Development Tool</MudText>
+    </MudAppBar>
+    <MudDrawer Open="true" Elevation="2">
+        <MudDrawerHeader>
+            <MudText Typo="Typo.h6">Navigation</MudText>
+        </MudDrawerHeader>
+        <MudNavMenu>
+            <MudNavLink Href="/" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
+            <MudNavLink Href="/topics" Icon="@Icons.Material.Filled.Topic">Topics</MudNavLink>
+            <MudNavLink Href="/subscriptions" Icon="@Icons.Material.Filled.Subscriptions">Subscriptions</MudNavLink>
+            <MudNavLink Href="/events" Icon="@Icons.Material.Filled.Event">Events</MudNavLink>
+            <MudDivider Class="my-2" />
+            <MudNavLink Href="/swagger" Target="_blank" Icon="@Icons.Material.Filled.Api">API Docs</MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+    <MudMainContent Class="mt-16 pa-4">
+        @Body
+    </MudMainContent>
+</MudLayout>

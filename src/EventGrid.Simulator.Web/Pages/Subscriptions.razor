@@ -1,0 +1,227 @@
+@page "/subscriptions"
+@using EventGrid.Simulator.Core.Interfaces
+@using EventGrid.Simulator.Core.Models
+@using System.Net.Http.Json
+@inject IConfigurationStore ConfigStore
+@inject ISnackbar Snackbar
+@inject HttpClient HttpClient
+
+<PageTitle>Subscriptions - EventGrid Simulator</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Subscriptions</MudText>
+<MudText Class="mb-4">Manage EventGrid subscriptions</MudText>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog" Class="mb-4">
+    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-1" /> Create Subscription
+</MudButton>
+
+<MudTable Items="@subscriptions" Hover="true" Striped="true" Loading="@loading">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Topic</MudTh>
+        <MudTh>Queue Name</MudTh>
+        <MudTh>Event Filters</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Topic">@GetTopicName(context.TopicId)</MudTd>
+        <MudTd DataLabel="Queue Name">@context.QueueName</MudTd>
+        <MudTd DataLabel="Event Filters">
+            @foreach (var filter in context.EventTypeFilters)
+            {
+                <MudChip Size="Size.Small" Color="Color.Primary">@filter</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip Size="Size.Small" Color="@(context.Enabled ? Color.Success : Color.Default)">
+                @(context.Enabled ? "Enabled" : "Disabled")
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteSubscription(context))" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+<MudDialog @bind-IsVisible="dialogVisible" Options="dialogOptions">
+    <DialogContent>
+        <MudText Typo="Typo.h6" Class="mb-4">@(editingSubscription?.Id == null ? "Create Subscription" : "Edit Subscription")</MudText>
+
+        <MudTextField @bind-Value="editingSubscription.Name" Label="Subscription Name" Variant="Variant.Outlined" />
+
+        <MudSelect @bind-Value="editingSubscription.TopicId" Label="Topic" Variant="Variant.Outlined" Class="mt-4">
+            @foreach (var topic in topics)
+            {
+                <MudSelectItem Value="@topic.Id">@topic.Name</MudSelectItem>
+            }
+        </MudSelect>
+
+        <MudAutocomplete T="string"
+                         @bind-Value="editingSubscription.QueueName"
+                         Label="Queue Name"
+                         Variant="Variant.Outlined"
+                         Class="mt-4"
+                         SearchFunc="@SearchQueues"
+                         CoerceText="true"
+                         CoerceValue="true"
+                         HelperText="Select existing queue or type a new queue name (will be created automatically)">
+            <ItemTemplate Context="queue">
+                <MudText>@queue</MudText>
+            </ItemTemplate>
+        </MudAutocomplete>
+
+        <MudTextField @bind-Value="eventFiltersText" Label="Event Type Filters" Variant="Variant.Outlined" Class="mt-4"
+                      HelperText="Comma-separated list of event types (e.g., Order.Created, Order.Updated)" />
+
+        <MudSwitch @bind-Value="editingSubscription.Enabled" Label="Enabled" Color="Color.Primary" Class="mt-4" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveSubscription">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Subscription> subscriptions = new();
+    private List<Topic> topics = new();
+    private List<string> availableQueues = new();
+    private bool loading = false;
+    private bool dialogVisible = false;
+    private Subscription editingSubscription = new();
+    private string eventFiltersText = "";
+    private bool isCreating = false;
+
+    private DialogOptions dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        subscriptions = await ConfigStore.GetAllSubscriptionsAsync();
+        topics = await ConfigStore.GetAllTopicsAsync();
+        loading = false;
+    }
+
+    private string GetTopicName(string topicId)
+    {
+        var topic = topics.FirstOrDefault(t => t.Id == topicId);
+        return topic?.Name ?? topicId;
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        editingSubscription = new Subscription();
+        eventFiltersText = "";
+        isCreating = true;
+        await FetchQueuesAsync();
+        dialogVisible = true;
+    }
+
+    private async Task OpenEditDialog(Subscription subscription)
+    {
+        editingSubscription = new Subscription
+        {
+            Id = subscription.Id,
+            Name = subscription.Name,
+            TopicId = subscription.TopicId,
+            QueueName = subscription.QueueName,
+            EventTypeFilters = new List<string>(subscription.EventTypeFilters),
+            Enabled = subscription.Enabled,
+            CreatedAt = subscription.CreatedAt
+        };
+        eventFiltersText = string.Join(", ", subscription.EventTypeFilters);
+        isCreating = false;
+        await FetchQueuesAsync();
+        dialogVisible = true;
+    }
+
+    private void CloseDialog()
+    {
+        dialogVisible = false;
+        editingSubscription = new();
+        eventFiltersText = "";
+        isCreating = false;
+    }
+
+    private async Task SaveSubscription()
+    {
+        try
+        {
+            // Parse event filters
+            if (!string.IsNullOrWhiteSpace(eventFiltersText))
+            {
+                editingSubscription.EventTypeFilters = eventFiltersText
+                    .Split(',')
+                    .Select(f => f.Trim())
+                    .Where(f => !string.IsNullOrEmpty(f))
+                    .ToList();
+            }
+
+            if (isCreating)
+            {
+                await ConfigStore.AddSubscriptionAsync(editingSubscription);
+                Snackbar.Add("Subscription created successfully", Severity.Success);
+            }
+            else
+            {
+                await ConfigStore.UpdateSubscriptionAsync(editingSubscription);
+                Snackbar.Add("Subscription updated successfully", Severity.Success);
+            }
+
+            await LoadData();
+            CloseDialog();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteSubscription(Subscription subscription)
+    {
+        try
+        {
+            await ConfigStore.DeleteSubscriptionAsync(subscription.Id);
+            Snackbar.Add("Subscription deleted successfully", Severity.Success);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task FetchQueuesAsync()
+    {
+        try
+        {
+            var queues = await HttpClient.GetFromJsonAsync<List<string>>("/api/queues");
+            availableQueues = queues ?? new List<string>();
+        }
+        catch (Exception ex)
+        {
+            // If Azurite is not running, just use an empty list
+            availableQueues = new List<string>();
+            Snackbar.Add("Could not fetch queues from Azurite. You can still enter queue names manually.", Severity.Info);
+        }
+    }
+
+    private async Task<IEnumerable<string>> SearchQueues(string value)
+    {
+        // If the value is empty, return all available queues
+        if (string.IsNullOrEmpty(value))
+            return availableQueues;
+
+        // Filter queues based on search text
+        return availableQueues
+            .Where(q => q.Contains(value, StringComparison.InvariantCultureIgnoreCase))
+            .ToList();
+    }
+}
