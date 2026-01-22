@@ -1,0 +1,136 @@
+@page "/topics"
+@using EventGrid.Simulator.Core.Interfaces
+@using EventGrid.Simulator.Core.Models
+@inject IConfigurationStore ConfigStore
+@inject ISnackbar Snackbar
+
+<PageTitle>Topics - EventGrid Simulator</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Topics</MudText>
+<MudText Class="mb-4">Manage EventGrid topics</MudText>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog" Class="mb-4">
+    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-1" /> Create Topic
+</MudButton>
+
+<MudTable Items="@topics" Hover="true" Striped="true" Loading="@loading">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Display Name</MudTh>
+        <MudTh>Created</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Display Name">@context.DisplayName</MudTd>
+        <MudTd DataLabel="Created">@context.CreatedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
+        <MudTd DataLabel="Actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteTopic(context))" />
+        </MudTd>
+    </RowTemplate>
+</MudTable>
+
+<MudDialog @bind-IsVisible="dialogVisible">
+    <DialogContent>
+        <MudText Typo="Typo.h6" Class="mb-4">@(editingTopic?.Id == null ? "Create Topic" : "Edit Topic")</MudText>
+        <MudTextField @bind-Value="editingTopic.Name" Label="Topic Name" Variant="Variant.Outlined" HelperText="Will be prefixed with /topics/ if not already" />
+        <MudTextField @bind-Value="editingTopic.DisplayName" Label="Display Name" Variant="Variant.Outlined" Class="mt-4" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveTopic">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Topic> topics = new();
+    private bool loading = false;
+    private bool dialogVisible = false;
+    private Topic editingTopic = new();
+    private bool isCreating = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTopics();
+    }
+
+    private async Task LoadTopics()
+    {
+        loading = true;
+        topics = await ConfigStore.GetAllTopicsAsync();
+        loading = false;
+    }
+
+    private void OpenCreateDialog()
+    {
+        editingTopic = new Topic();
+        isCreating = true;
+        dialogVisible = true;
+    }
+
+    private void OpenEditDialog(Topic topic)
+    {
+        editingTopic = new Topic
+        {
+            Id = topic.Id,
+            Name = topic.Name.Replace("/topics/", ""),
+            DisplayName = topic.DisplayName,
+            CreatedAt = topic.CreatedAt
+        };
+        isCreating = false;
+        dialogVisible = true;
+    }
+
+    private void CloseDialog()
+    {
+        dialogVisible = false;
+        editingTopic = new();
+        isCreating = false;
+    }
+
+    private async Task SaveTopic()
+    {
+        try
+        {
+            if (isCreating)
+            {
+                await ConfigStore.AddTopicAsync(editingTopic);
+                Snackbar.Add("Topic created successfully", Severity.Success);
+            }
+            else
+            {
+                await ConfigStore.UpdateTopicAsync(editingTopic);
+                Snackbar.Add("Topic updated successfully", Severity.Success);
+            }
+
+            await LoadTopics();
+            CloseDialog();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteTopic(Topic topic)
+    {
+        try
+        {
+            var subscriptions = await ConfigStore.GetSubscriptionsByTopicIdAsync(topic.Id);
+            if (subscriptions.Any())
+            {
+                Snackbar.Add($"Cannot delete topic with {subscriptions.Count} active subscription(s)", Severity.Warning);
+                return;
+            }
+
+            await ConfigStore.DeleteTopicAsync(topic.Id);
+            Snackbar.Add("Topic deleted successfully", Severity.Success);
+            await LoadTopics();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+}

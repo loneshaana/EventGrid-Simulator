@@ -1,0 +1,53 @@
+@page "/"
+@using EventGrid.Simulator.Core.Interfaces
+@inject IConfigurationStore ConfigStore
+
+<PageTitle>Dashboard - EventGrid Simulator</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true">Dashboard</MudText>
+<MudText Class="mb-8">Welcome to the EventGrid Simulator</MudText>
+
+<MudGrid>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard Elevation="2" Class="pa-4">
+            <MudCardContent>
+                <MudText Typo="Typo.h3">@topicsCount</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Topics</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard Elevation="2" Class="pa-4">
+            <MudCardContent>
+                <MudText Typo="Typo.h3">@subscriptionsCount</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Subscriptions</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudDivider Class="my-6" />
+
+<MudText Typo="Typo.h5" GutterBottom="true">Quick Start</MudText>
+<MudText Class="mb-4">Get started by creating your first topic and subscription:</MudText>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/topics" Class="mr-2">
+    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-1" /> Create Topic
+</MudButton>
+<MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="/subscriptions">
+    <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-1" /> Create Subscription
+</MudButton>
+
+@code {
+    private int topicsCount = 0;
+    private int subscriptionsCount = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var topics = await ConfigStore.GetAllTopicsAsync();
+        topicsCount = topics.Count;
+
+        var subscriptions = await ConfigStore.GetAllSubscriptionsAsync();
+        subscriptionsCount = subscriptions.Count;
+    }
+}
